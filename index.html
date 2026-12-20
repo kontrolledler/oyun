@@ -2,7 +2,11 @@
 <html lang="tr">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Ses Ölçer" />
+  <meta name="theme-color" content="#121417" />
   <title>Mikrofon Ortam Ses Ölçer</title>
   <style>
     body {
@@ -14,13 +18,17 @@
       align-items: center;
       min-height: 100vh;
       margin: 0;
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+      box-sizing: border-box;
     }
     .panel {
       background: #1e232a;
       padding: 24px;
       border-radius: 12px;
       width: 360px;
+      max-width: 100%;
       box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+      box-sizing: border-box;
     }
     h2 {
       margin-top: 0;
@@ -207,7 +215,6 @@
           animationId = requestAnimationFrame(loop);
           analyser.getByteTimeDomainData(dataArray);
 
-          // RMS hesaplama
           let sumSquares = 0;
           for (let i = 0; i < bufferLength; i++) {
             const norm = (dataArray[i] - 128) / 128;
@@ -215,7 +222,6 @@
           }
           const rms = Math.sqrt(sumSquares / bufferLength);
 
-          // dBFS (-100..0 aralığı) + kullanıcı kalibrasyon offseti
           const dbFS = rms > 0.00001 ? 20 * Math.log10(rms) : -100;
           const offset = Number(offsetSlider.value);
           const estimatedDb = Math.max(0, dbFS + offset);
@@ -225,7 +231,6 @@
           if (estimatedDb > peakDb) peakDb = estimatedDb;
           const avgDb = sumDb / sampleCount;
 
-          // Görsel bar yüzdesi (örneğin 30 dB - 100 dB arasını 0% - 100% eşle)
           const pct = Math.min(100, Math.max(0, Math.round(((estimatedDb - 30) / 70) * 100)));
 
           meterBar.style.width = `${pct}%`;
@@ -234,7 +239,6 @@
           avgDbEl.textContent = `${avgDb.toFixed(1)} dB`;
           peakDbEl.textContent = `${peakDb.toFixed(1)} dB`;
 
-          // Dalga formu çizimi
           ctx.clearRect(0, 0, canvas.width, canvas.height);
           ctx.lineWidth = 2;
           ctx.strokeStyle = "#38bdf8";
