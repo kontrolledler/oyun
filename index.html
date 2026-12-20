@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Web Audio Ses Üreteci ve Ses Ölçer</title>
+  <title>Mikrofon Ortam Ses Ölçer</title>
   <style>
     body {
       font-family: Arial, sans-serif;
@@ -26,30 +26,10 @@
       margin-top: 0;
       font-size: 1.25rem;
     }
-    .control {
-      margin-bottom: 16px;
-    }
-    label {
-      display: flex;
-      justify-content: space-between;
-      font-size: 0.9rem;
-      margin-bottom: 6px;
-    }
-    input[type="range"],
-    select {
-      width: 100%;
-    }
-    select {
-      padding: 8px;
-      border-radius: 6px;
-      background: #2b323d;
-      color: #fff;
-      border: 1px solid #3f4857;
-    }
     .buttons {
       display: flex;
       gap: 10px;
-      margin-bottom: 18px;
+      margin-bottom: 14px;
     }
     button {
       flex: 1;
@@ -60,13 +40,26 @@
       border-radius: 8px;
       cursor: pointer;
     }
-    #playBtn {
+    #startBtn {
       background: #22c55e;
       color: #052e16;
     }
     #stopBtn {
       background: #ef4444;
       color: #fff;
+    }
+    .control {
+      margin-bottom: 16px;
+    }
+    label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.88rem;
+      margin-bottom: 6px;
+      color: #cbd5e1;
+    }
+    input[type="range"] {
+      width: 100%;
     }
     .meter-box {
       background: #14181e;
@@ -77,13 +70,13 @@
     .meter-header {
       display: flex;
       justify-content: space-between;
-      font-size: 0.85rem;
+      font-size: 0.88rem;
       margin-bottom: 8px;
-      color: #cbd5e1;
+      color: #e2e8f0;
     }
     .meter-bar-bg {
       width: 100%;
-      height: 16px;
+      height: 18px;
       background: #262d38;
       border-radius: 999px;
       overflow: hidden;
@@ -102,202 +95,198 @@
       border-radius: 6px;
       display: block;
     }
+    .stats {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.8rem;
+      color: #94a3b8;
+      margin-top: 10px;
+    }
+    .status {
+      font-size: 0.82rem;
+      color: #94a3b8;
+      margin-top: 10px;
+      min-height: 18px;
+    }
   </style>
 </head>
 <body>
   <div class="panel">
-    <h2>Ses Üreteci &amp; Ses Ölçer</h2>
-
-    <div class="control">
-      <label for="waveType">Dalga Tipi</label>
-      <select id="waveType">
-        <option value="sine">Sinüs (Yumuşak ton)</option>
-        <option value="square">Kare (Retro / 8-bit)</option>
-        <option value="sawtooth">Testere Dişi (Zengin / Sentetik)</option>
-        <option value="triangle">Üçgen (Orta / Flüt benzeri)</option>
-      </select>
-    </div>
-
-    <div class="control">
-      <label for="freq">
-        <span>Frekans</span>
-        <span><strong id="freqVal">440</strong> Hz</span>
-      </label>
-      <input id="freq" type="range" min="60" max="2000" value="440" />
-    </div>
-
-    <div class="control">
-      <label for="volume">
-        <span>Ses Seviyesi</span>
-        <span><strong id="volVal">20</strong>%</span>
-      </label>
-      <input id="volume" type="range" min="0" max="100" value="20" />
-    </div>
+    <h2>Mikrofon Ortam Ses Ölçer</h2>
 
     <div class="buttons">
-      <button id="playBtn">Başlat</button>
-      <button id="stopBtn">Durdur</button>
+      <button id="startBtn">Mikrofonu Aç</button>
+      <button id="stopBtn">Kapat</button>
+    </div>
+
+    <div class="control">
+      <label for="offset">
+        <span>Kalibrasyon Dengeleme (Offset)</span>
+        <span><strong id="offsetVal">+85</strong></span>
+      </label>
+      <input id="offset" type="range" min="50" max="110" value="85" />
     </div>
 
     <div class="meter-box">
       <div class="meter-header">
-        <span>Anlık Seviye: <strong id="levelPercent">0%</strong></span>
-        <span><strong id="dbValue">-∞ dB</strong></span>
+        <span>Seviye: <strong id="levelPercent">0%</strong></span>
+        <span><strong id="dbDisplay">0.0 dB</strong></span>
       </div>
       <div class="meter-bar-bg">
         <div id="meterBar" class="meter-bar-fill"></div>
       </div>
       <canvas id="scopeCanvas" width="336" height="64"></canvas>
+      <div class="stats">
+        <span>Ort: <strong id="avgDb">0.0 dB</strong></span>
+        <span>Tepe: <strong id="peakDb">0.0 dB</strong></span>
+      </div>
     </div>
+
+    <div id="status" class="status">Mikrofon kapalı.</div>
   </div>
 
   <script>
     let audioCtx = null;
-    let oscillator = null;
-    let gainNode = null;
     let analyser = null;
+    let micStream = null;
+    let sourceNode = null;
     let animationId = null;
 
-    const waveSelect = document.getElementById("waveType");
-    const freqSlider = document.getElementById("freq");
-    const volSlider = document.getElementById("volume");
-    const freqVal = document.getElementById("freqVal");
-    const volVal = document.getElementById("volVal");
-    const playBtn = document.getElementById("playBtn");
-    const stopBtn = document.getElementById("stopBtn");
+    let sumDb = 0;
+    let sampleCount = 0;
+    let peakDb = 0;
 
+    const startBtn = document.getElementById("startBtn");
+    const stopBtn = document.getElementById("stopBtn");
+    const offsetSlider = document.getElementById("offset");
+    const offsetVal = document.getElementById("offsetVal");
     const meterBar = document.getElementById("meterBar");
     const levelPercent = document.getElementById("levelPercent");
-    const dbValue = document.getElementById("dbValue");
+    const dbDisplay = document.getElementById("dbDisplay");
+    const avgDbEl = document.getElementById("avgDb");
+    const peakDbEl = document.getElementById("peakDb");
+    const statusEl = document.getElementById("status");
     const canvas = document.getElementById("scopeCanvas");
     const ctx = canvas.getContext("2d");
 
-    function startMeter() {
-      if (!analyser || animationId) return;
+    offsetSlider.addEventListener("input", () => {
+      offsetVal.textContent = `+${offsetSlider.value}`;
+    });
 
-      const bufferLength = analyser.fftSize;
-      const dataArray = new Uint8Array(bufferLength);
+    async function startMic() {
+      if (animationId) return;
 
-      function draw() {
-        animationId = requestAnimationFrame(draw);
-        analyser.getByteTimeDomainData(dataArray);
-
-        // RMS (ortalama genlik) ile anlık ses seviyesini hesapla
-        let sumSquares = 0;
-        for (let i = 0; i < bufferLength; i++) {
-          const normalized = (dataArray[i] - 128) / 128;
-          sumSquares += normalized * normalized;
-        }
-        const rms = Math.sqrt(sumSquares / bufferLength);
-        const percent = Math.min(100, Math.round(rms * 140));
-
-        meterBar.style.width = `${percent}%`;
-        levelPercent.textContent = `${percent}%`;
-
-        if (rms > 0.0005) {
-          const db = (20 * Math.log10(rms)).toFixed(1);
-          dbValue.textContent = `${db} dB`;
-        } else {
-          dbValue.textContent = "-∞ dB";
-        }
-
-        // Dalga formu çizimi
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = "#38bdf8";
-        ctx.beginPath();
-
-        const sliceWidth = canvas.width / bufferLength;
-        let x = 0;
-
-        for (let i = 0; i < bufferLength; i++) {
-          const v = dataArray[i] / 128.0;
-          const y = (v * canvas.height) / 2;
-
-          if (i === 0) {
-            ctx.moveTo(x, y);
-          } else {
-            ctx.lineTo(x, y);
+      try {
+        statusEl.textContent = "Mikrofon izni bekleniyor...";
+        micStream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: false,
+            noiseSuppression: false,
+            autoGainControl: false
           }
-          x += sliceWidth;
+        });
+
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 1024;
+        analyser.smoothingTimeConstant = 0.75;
+
+        sourceNode = audioCtx.createMediaStreamSource(micStream);
+        sourceNode.connect(analyser);
+
+        sumDb = 0;
+        sampleCount = 0;
+        peakDb = 0;
+
+        statusEl.textContent = "Dinleniyor...";
+
+        const bufferLength = analyser.fftSize;
+        const dataArray = new Uint8Array(bufferLength);
+
+        function loop() {
+          animationId = requestAnimationFrame(loop);
+          analyser.getByteTimeDomainData(dataArray);
+
+          // RMS hesaplama
+          let sumSquares = 0;
+          for (let i = 0; i < bufferLength; i++) {
+            const norm = (dataArray[i] - 128) / 128;
+            sumSquares += norm * norm;
+          }
+          const rms = Math.sqrt(sumSquares / bufferLength);
+
+          // dBFS (-100..0 aralığı) + kullanıcı kalibrasyon offseti
+          const dbFS = rms > 0.00001 ? 20 * Math.log10(rms) : -100;
+          const offset = Number(offsetSlider.value);
+          const estimatedDb = Math.max(0, dbFS + offset);
+
+          sampleCount++;
+          sumDb += estimatedDb;
+          if (estimatedDb > peakDb) peakDb = estimatedDb;
+          const avgDb = sumDb / sampleCount;
+
+          // Görsel bar yüzdesi (örneğin 30 dB - 100 dB arasını 0% - 100% eşle)
+          const pct = Math.min(100, Math.max(0, Math.round(((estimatedDb - 30) / 70) * 100)));
+
+          meterBar.style.width = `${pct}%`;
+          levelPercent.textContent = `${pct}%`;
+          dbDisplay.textContent = `${estimatedDb.toFixed(1)} dB`;
+          avgDbEl.textContent = `${avgDb.toFixed(1)} dB`;
+          peakDbEl.textContent = `${peakDb.toFixed(1)} dB`;
+
+          // Dalga formu çizimi
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = "#38bdf8";
+          ctx.beginPath();
+
+          const sliceWidth = canvas.width / bufferLength;
+          let x = 0;
+          for (let i = 0; i < bufferLength; i++) {
+            const v = dataArray[i] / 128.0;
+            const y = (v * canvas.height) / 2;
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+            x += sliceWidth;
+          }
+          ctx.lineTo(canvas.width, canvas.height / 2);
+          ctx.stroke();
         }
 
-        ctx.lineTo(canvas.width, canvas.height / 2);
-        ctx.stroke();
+        loop();
+      } catch (err) {
+        statusEl.textContent = "Mikrofon açılamadı: İzin verilmedi veya desteklenmiyor.";
+        console.error(err);
       }
-
-      draw();
     }
 
-    function stopMeter() {
+    function stopMic() {
       if (animationId) {
         cancelAnimationFrame(animationId);
         animationId = null;
       }
+      if (sourceNode) {
+        sourceNode.disconnect();
+        sourceNode = null;
+      }
+      if (micStream) {
+        micStream.getTracks().forEach((track) => track.stop());
+        micStream = null;
+      }
+      if (audioCtx) {
+        audioCtx.close();
+        audioCtx = null;
+      }
+
       meterBar.style.width = "0%";
       levelPercent.textContent = "0%";
-      dbValue.textContent = "-∞ dB";
+      dbDisplay.textContent = "0.0 dB";
       ctx.clearRect(0, 0, canvas.width, canvas.height);
+      statusEl.textContent = "Mikrofon kapalı.";
     }
 
-    function startSound() {
-      if (oscillator) return;
-
-      if (!audioCtx) {
-        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      }
-      if (audioCtx.state === "suspended") {
-        audioCtx.resume();
-      }
-
-      oscillator = audioCtx.createOscillator();
-      gainNode = audioCtx.createGain();
-      analyser = audioCtx.createAnalyser();
-      analyser.fftSize = 1024;
-
-      oscillator.type = waveSelect.value;
-      oscillator.frequency.setValueAtTime(Number(freqSlider.value), audioCtx.currentTime);
-      gainNode.gain.setValueAtTime(Number(volSlider.value) / 100, audioCtx.currentTime);
-
-      oscillator.connect(gainNode);
-      gainNode.connect(analyser);
-      analyser.connect(audioCtx.destination);
-
-      oscillator.start();
-      startMeter();
-    }
-
-    function stopSound() {
-      if (oscillator) {
-        oscillator.stop();
-        oscillator.disconnect();
-        oscillator = null;
-      }
-      stopMeter();
-    }
-
-    freqSlider.addEventListener("input", () => {
-      freqVal.textContent = freqSlider.value;
-      if (oscillator && audioCtx) {
-        oscillator.frequency.setTargetAtTime(Number(freqSlider.value), audioCtx.currentTime, 0.01);
-      }
-    });
-
-    volSlider.addEventListener("input", () => {
-      volVal.textContent = volSlider.value;
-      if (gainNode && audioCtx) {
-        gainNode.gain.setTargetAtTime(Number(volSlider.value) / 100, audioCtx.currentTime, 0.01);
-      }
-    });
-
-    waveSelect.addEventListener("change", () => {
-      if (oscillator) {
-        oscillator.type = waveSelect.value;
-      }
-    });
-
-    playBtn.addEventListener("click", startSound);
-    stopBtn.addEventListener("click", stopSound);
+    startBtn.addEventListener("click", startMic);
+    stopBtn.addEventListener("click", stopMic);
   </script>
 </body>
 </html>
